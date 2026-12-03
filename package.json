@@ -9,13 +9,20 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "lucide-react": "^1.85.0",
     "next": "16.4.6",
+    "papaparse": "^5.7.1",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/papaparse": "^5.5.2",
+    "@types/pdf-parse": "^1.1.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
