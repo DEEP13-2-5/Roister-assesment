@@ -185,16 +185,36 @@ function CampaignDetailContent() {
         body: JSON.stringify({ status: "processing" }),
       });
 
+      let consecutiveErrors = 0;
       while (!stopRequestedRef.current) {
         const res = await fetch(`/api/campaigns/${campaignId}/process-batch`, {
           method: "POST",
         });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data: {
+          campaign?: Campaign;
+          progress?: Progress;
+          done?: boolean;
+          stage?: string;
+          error?: string;
+        } = {};
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          // Transient gateway timeout / non-JSON response: retry up to 2 times
+          consecutiveErrors++;
+          if (consecutiveErrors <= 2 && !stopRequestedRef.current) {
+            await new Promise((r) => setTimeout(r, 1000));
+            continue;
+          }
+          throw new Error(rawText.slice(0, 140) || `Server error (${res.status})`);
+        }
         if (!res.ok) {
           throw new Error(data.error || "Batch processing failed");
         }
-        setCampaign(data.campaign);
-        setProgress(data.progress);
+        consecutiveErrors = 0;
+        if (data.campaign) setCampaign(data.campaign);
+        if (data.progress) setProgress(data.progress);
         if (data.done || data.stage === "paused") {
           break;
         }

@@ -100,7 +100,7 @@ export async function POST(
       );
     }
 
-    // STAGE 1: Company Fit (deduplicated by company domain/name, up to 25 unique companies per batch)
+    // STAGE 1: Company Fit (deduplicated by company domain/name, up to 5 unique companies per batch for fast serverless response)
     const pendingCompaniesRes = await pool.query(
       `SELECT DISTINCT ON (comp_key)
          COALESCE(NULLIF(LOWER(TRIM(company_domain)), ''), NULLIF(LOWER(TRIM(raw_company_name)), ''), 'id-' || id::text) AS comp_key,
@@ -113,7 +113,7 @@ export async function POST(
        FROM leads
        WHERE campaign_id = $1 AND company_fit = 'pending'
        ORDER BY comp_key, id
-       LIMIT 10`,
+       LIMIT 5`,
       [campaignId]
     );
 
