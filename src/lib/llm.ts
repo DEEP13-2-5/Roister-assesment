@@ -128,12 +128,7 @@ async function callChatJson<T>(systemPrompt: string, userPrompt: string): Promis
     return parseJsonSafe<T>(text);
   };
 
-  try {
-    return await runOnce();
-  } catch {
-    // One automatic retry for transient empty/truncated JSON responses
-    return await runOnce();
-  }
+  return await runOnce();
 }
 
 export async function generatePromptsFromIcp(icpText: string): Promise<{
@@ -186,7 +181,6 @@ export async function evaluateCompanyFitBatch(
   const map = new Map<string, FitDecision>();
   if (companies.length === 0) return map;
 
-  // Use simple numeric indices as IDs so the LLM never alters URLs/special chars
   const indexed = companies.map((c, idx) => ({
     id: String(idx),
     name: c.name,
@@ -194,10 +188,10 @@ export async function evaluateCompanyFitBatch(
     industry: c.industry,
     size: c.size,
     location: c.location,
-    description: c.description?.slice(0, 800) || "",
+    description: c.description?.slice(0, 300) || "",
   }));
 
-  const systemPrompt = `You are a lead qualification engine. Evaluate each company against the Company-Fit Prompt and ICP context.
+  const systemPrompt = `You are a lead qualification engine. Evaluate each company against the Company-Fit Prompt.
 For each company, return "fit" or "no_fit" and a short 1-sentence reason.
 Return JSON in this exact format:
 {
@@ -209,11 +203,8 @@ Return JSON in this exact format:
   const userPrompt = `Company-Fit Prompt:
 ${companyFitPrompt}
 
-ICP Context (excerpt):
-${icpText.slice(0, 4000)}
-
 Companies to evaluate:
-${JSON.stringify(indexed, null, 2)}`;
+${JSON.stringify(indexed)}`;
 
   const data = await callChatJson<{
     results?: Array<{ id?: string | number; key?: string; fit: string; reason?: string }>;
