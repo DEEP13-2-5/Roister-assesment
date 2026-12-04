@@ -61,6 +61,29 @@ function parseJsonSafe<T>(rawText: string): T {
   return JSON.parse(cleaned) as T;
 }
 
+function formatOpenAiCompatibleError(status: number, responseText: string): Error {
+  if (status === 429) {
+    const responseDetails = responseText.toLowerCase();
+
+    if (
+      responseDetails.includes("free-models-per-day") ||
+      responseDetails.includes("openrouter_free_tier_daily")
+    ) {
+      return new Error(
+        "OpenRouter's daily free-model limit has been reached. Wait for the daily reset or add credits, then resume this campaign. Completed progress is saved."
+      );
+    }
+
+    return new Error(
+      "The model provider rate limit was reached after three retries. Wait before resuming; completed progress is saved."
+    );
+  }
+
+  return new Error(
+    `OpenAI-compatible API error (${status}): ${responseText.slice(0, 1000)}`
+  );
+}
+
 async function callChatJson<T>(systemPrompt: string, userPrompt: string): Promise<T> {
   const { provider, apiKey, model, baseUrl } = getLlmConfig();
 
@@ -117,7 +140,7 @@ async function callChatJson<T>(systemPrompt: string, userPrompt: string): Promis
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`OpenAI-compatible API error (${res.status}): ${errText}`);
+      throw formatOpenAiCompatibleError(res.status, errText);
     }
 
     const data = await res.json();
