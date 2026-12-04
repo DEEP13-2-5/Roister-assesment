@@ -5,6 +5,24 @@ interface LlmConfig {
   baseUrl: string;
 }
 
+export function getLlmConfigSummary(): Pick<LlmConfig, "provider" | "model"> {
+  const configuredModel = process.env.LLM_MODEL?.trim();
+  const isOpenRouterModel =
+    configuredModel === "openrouter/free" ||
+    configuredModel === "liquid/lfm-3-1.7b:free";
+  const provider =
+    isOpenRouterModel || process.env.LLM_PROVIDER?.toLowerCase() !== "gemini"
+      ? "openai"
+      : "gemini";
+  const model =
+    configuredModel === "liquid/lfm-3-1.7b:free"
+      ? "openrouter/free"
+      : configuredModel ||
+        (provider === "gemini" ? "gemini-2.5-flash" : "openrouter/free");
+
+  return { provider, model };
+}
+
 function getLlmConfig(): LlmConfig {
   const apiKey = process.env.LLM_API_KEY?.trim() || "";
   if (!apiKey) {
@@ -12,15 +30,22 @@ function getLlmConfig(): LlmConfig {
       "LLM_API_KEY is not set. Please add your API key to .env.local or Vercel environment variables."
     );
   }
-  const provider =
-    process.env.LLM_PROVIDER?.toLowerCase() === "openai" ? "openai" : "gemini";
-  const model =
-    process.env.LLM_MODEL?.trim() ||
-    (provider === "gemini" ? "gemini-2.5-flash" : "gpt-4o-mini");
+  const { provider, model } = getLlmConfigSummary();
   const baseUrl =
-    process.env.LLM_BASE_URL?.trim() || "https://api.openai.com/v1";
+    process.env.LLM_BASE_URL?.trim() || "https://openrouter.ai/api/v1";
 
   return { provider, apiKey, model, baseUrl };
+}
+
+async function fetchWith429Retry(
+  url: string,
+  init: RequestInit
+): Promise<Response> {
+  for (let retry = 0; ; retry++) {
+    const response = await fetch(url, init);
+    if (response.status !== 429 || retry === 3) return response;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
 }
 
 function parseJsonSafe<T>(rawText: string): T {
@@ -70,22 +95,25 @@ async function callChatJson<T>(systemPrompt: string, userPrompt: string): Promis
     }
 
     // OpenAI or OpenAI-compatible API
-    const res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.1,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-    });
+    const res = await fetchWith429Retry(
+      `${baseUrl.replace(/\/$/, "")}/chat/completions`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+        }),
+      }
+    );
 
     if (!res.ok) {
       const errText = await res.text();

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, pool } from "@/lib/db";
+import { getLlmConfigSummary } from "@/lib/llm";
 
 export async function GET(
   _req: NextRequest,
@@ -32,6 +33,7 @@ export async function GET(
 
     return NextResponse.json({
       campaign: campRes.rows[0],
+      llmConfig: getLlmConfigSummary(),
       progress: {
         companiesScored: Number(progressRes.rows[0].companies_scored || 0),
         titlesScored: Number(progressRes.rows[0].titles_scored || 0),

@@ -100,7 +100,7 @@ export async function POST(
       );
     }
 
-    // STAGE 1: Company Fit (deduplicated by company domain/name, up to 5 unique companies per batch for fast serverless response)
+    // STAGE 1: Company Fit (deduplicated by company domain/name, up to 5 unique companies per batch)
     const pendingCompaniesRes = await pool.query(
       `SELECT DISTINCT ON (comp_key)
          COALESCE(NULLIF(LOWER(TRIM(company_domain)), ''), NULLIF(LOWER(TRIM(raw_company_name)), ''), 'id-' || id::text) AS comp_key,
@@ -163,7 +163,7 @@ export async function POST(
       });
     }
 
-    // STAGE 2: Title Fit (only for company_fit = 'fit', deduplicated by job_title, up to 40 unique titles per batch)
+    // STAGE 2: Title Fit (only for company_fit = 'fit', deduplicated by job_title, up to 5 unique titles per batch)
     const pendingTitlesRes = await pool.query(
       `SELECT DISTINCT ON (title_key)
          COALESCE(NULLIF(LOWER(TRIM(job_title)), ''), '__blank__') AS title_key,
@@ -171,7 +171,7 @@ export async function POST(
        FROM leads
        WHERE campaign_id = $1 AND company_fit = 'fit' AND title_fit = 'pending'
        ORDER BY title_key, id
-       LIMIT 20`,
+       LIMIT 5`,
       [campaignId]
     );
 
@@ -216,7 +216,7 @@ export async function POST(
       });
     }
 
-    // STAGE 3: Post-Fit Data Checks & Name Cleaning (up to 500 leads per batch)
+    // STAGE 3: Post-Fit Data Checks & Name Cleaning (up to 5 leads per batch)
     const postFitRes = await pool.query(
       `SELECT id, email, company_domain, raw_first_name, raw_last_name, raw_company_name
        FROM leads
@@ -225,7 +225,7 @@ export async function POST(
          AND title_fit = 'fit'
          AND post_fit_checked = FALSE
        ORDER BY id
-       LIMIT 500`,
+       LIMIT 5`,
       [campaignId]
     );
 

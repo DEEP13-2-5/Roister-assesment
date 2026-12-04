@@ -45,6 +45,11 @@ interface Progress {
   postFitChecked: number;
 }
 
+interface LlmConfigSummary {
+  provider: string;
+  model: string;
+}
+
 interface Lead {
   id: number;
   raw_first_name: string;
@@ -102,6 +107,10 @@ function CampaignDetailContent() {
 
   const [tab, setTab] = useState<TabKey>("overview");
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [llmConfig, setLlmConfig] = useState<LlmConfigSummary>({
+    provider: "openai",
+    model: "openrouter/free",
+  });
   const [progress, setProgress] = useState<Progress>({
     companiesScored: 0,
     titlesScored: 0,
@@ -138,6 +147,7 @@ function CampaignDetailContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load campaign");
       setCampaign(data.campaign);
+      setLlmConfig(data.llmConfig);
       setProgress(data.progress);
       setCompanyPrompt(data.campaign.company_fit_prompt || "");
       setTitlePrompt(data.campaign.title_fit_prompt || "");
@@ -186,7 +196,8 @@ function CampaignDetailContent() {
       });
 
       let consecutiveErrors = 0;
-      while (!stopRequestedRef.current) {
+      let done = false;
+      while (!done && !stopRequestedRef.current) {
         const res = await fetch(`/api/campaigns/${campaignId}/process-batch`, {
           method: "POST",
         });
@@ -216,6 +227,7 @@ function CampaignDetailContent() {
         if (data.campaign) setCampaign(data.campaign);
         if (data.progress) setProgress(data.progress);
         if (data.done || data.stage === "paused") {
+          done = true;
           break;
         }
       }
@@ -236,6 +248,7 @@ function CampaignDetailContent() {
         if (!active) return;
         if (!ok) throw new Error(data.error || "Failed to load campaign");
         setCampaign(data.campaign);
+        setLlmConfig(data.llmConfig);
         setProgress(data.progress);
         setCompanyPrompt(data.campaign.company_fit_prompt || "");
         setTitlePrompt(data.campaign.title_fit_prompt || "");
@@ -582,6 +595,19 @@ function CampaignDetailContent() {
                 onChange={(e) => setTitlePrompt(e.target.value)}
                 className="w-full p-3 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+            <div className="text-sm font-semibold text-slate-800">Active model</div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-slate-600">
+              <code className="rounded bg-slate-100 px-2 py-1 text-slate-900">
+                {llmConfig.model}
+              </code>
+              <span>via {llmConfig.provider}</span>
+              <span className="text-xs text-slate-400">
+                Configured by deployment environment variables
+              </span>
             </div>
           </div>
 
