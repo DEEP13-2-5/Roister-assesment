@@ -69,16 +69,16 @@ async function syncCampaignCounts(
          dropped_personal_email = $6,
          dropped_domain_mismatch = $7,
          final_qualified_count = $8,
-         status = COALESCE($9, status),
-         processing_run_id = CASE WHEN $9 IN ('paused', 'completed') THEN NULL ELSE processing_run_id END,
-         workflow_run_id = CASE WHEN $9 IN ('paused', 'completed') THEN NULL ELSE workflow_run_id END,
+         status = COALESCE($9::text, status),
+         processing_run_id = CASE WHEN $9::text IN ('paused', 'completed') THEN NULL ELSE processing_run_id END,
+         workflow_run_id = CASE WHEN $9::text IN ('paused', 'completed') THEN NULL ELSE workflow_run_id END,
          error_message = NULL,
          updated_at = NOW()
      WHERE id = $1 AND processing_run_id = $10
        AND (
-         $9 IS NULL
-         OR ($9 IN ('processing', 'completed') AND status = 'processing')
-         OR ($9 = 'paused' AND status = 'paused')
+         $9::text IS NULL
+         OR ($9::text IN ('processing', 'completed') AND status = 'processing')
+         OR ($9::text = 'paused' AND status = 'paused')
        )
      RETURNING id`,
     [
