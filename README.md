@@ -18,7 +18,7 @@ A full-stack Next.js (TypeScript) + PostgreSQL (Neon) web application for B2B ou
 
 1. **Chunked Bulk Inserts (`UNNEST`):** Validated CSV rows are inserted into PostgreSQL in batches of 1,000 rows using `UNNEST` array parameters instead of row-by-row queries.
 2. **Company & Title Deduplication:** Before calling the LLM, pending leads are grouped by normalized company (`company_domain` / `raw_company_name`) and normalized `job_title`. If 5,000 leads belong to 400 companies, the LLM only evaluates each unique company once and applies the result across all matching leads in SQL.
-3. **Serverless-Safe Batch Processing & Pause/Resume:** Processing runs in incremental batches of up to five companies, titles, or post-fit leads per request (`POST /api/campaigns/[id]/process-batch`), updating PostgreSQL after every batch. The frontend repeats requests until processing completes, powers live progress bars, and supports pausing/resuming interrupted jobs from the last completed batch.
+3. **Serverless-Safe Batch Processing & Pause/Resume:** Processing evaluates one unique company or title per request and checks up to five post-fit leads (`POST /api/campaigns/[id]/process-batch`), updating PostgreSQL after every batch. The frontend repeats requests until processing completes, powers live progress bars, and supports pausing/resuming interrupted jobs from the last completed batch.
 4. **Indexed Pagination:** Database indexes on `(campaign_id, is_qualified)`, `(campaign_id, company_fit)`, and `(campaign_id, title_fit)` keep table filtering and pagination fast.
 
 ## Running Locally

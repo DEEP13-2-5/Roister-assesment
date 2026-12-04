@@ -100,7 +100,7 @@ export async function POST(
       );
     }
 
-    // STAGE 1: Company Fit (deduplicated by company domain/name, up to 5 unique companies per batch)
+    // STAGE 1: Company Fit (one unique company per request to limit LLM latency)
     const pendingCompaniesRes = await pool.query(
       `SELECT DISTINCT ON (comp_key)
          COALESCE(NULLIF(LOWER(TRIM(company_domain)), ''), NULLIF(LOWER(TRIM(raw_company_name)), ''), 'id-' || id::text) AS comp_key,
@@ -113,7 +113,7 @@ export async function POST(
        FROM leads
        WHERE campaign_id = $1 AND company_fit = 'pending'
        ORDER BY comp_key, id
-       LIMIT 5`,
+       LIMIT 1`,
       [campaignId]
     );
 
@@ -163,7 +163,7 @@ export async function POST(
       });
     }
 
-    // STAGE 2: Title Fit (only for company_fit = 'fit', deduplicated by job_title, up to 5 unique titles per batch)
+    // STAGE 2: Title Fit (one unique title per request to limit LLM latency)
     const pendingTitlesRes = await pool.query(
       `SELECT DISTINCT ON (title_key)
          COALESCE(NULLIF(LOWER(TRIM(job_title)), ''), '__blank__') AS title_key,
@@ -171,7 +171,7 @@ export async function POST(
        FROM leads
        WHERE campaign_id = $1 AND company_fit = 'fit' AND title_fit = 'pending'
        ORDER BY title_key, id
-       LIMIT 5`,
+       LIMIT 1`,
       [campaignId]
     );
 

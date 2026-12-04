@@ -212,6 +212,11 @@ function CampaignDetailContent() {
         try {
           data = JSON.parse(rawText);
         } catch {
+          if (res.status === 504) {
+            throw new Error(
+              "Vercel timed out this processing batch. Completed batches are saved; select Start Processing to resume."
+            );
+          }
           // Transient gateway timeout / non-JSON response: retry up to 2 times
           consecutiveErrors++;
           if (consecutiveErrors <= 2 && !stopRequestedRef.current) {
@@ -232,7 +237,13 @@ function CampaignDetailContent() {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Processing error");
+      setError(
+        err instanceof TypeError && err.message === "Failed to fetch"
+          ? "Unable to reach the processing endpoint. Completed batches are saved; try Start Processing to resume."
+          : err instanceof Error
+            ? err.message
+            : "Processing error"
+      );
       await fetchCampaign();
     } finally {
       setIsRunning(false);
