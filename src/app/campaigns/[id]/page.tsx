@@ -184,62 +184,53 @@ function CampaignDetailContent() {
   const runBatchLoop = useCallback(async () => {
     if (isRunning) return;
     stopRequestedRef.current = false;
+    autoStartedRef.current = true;
     setIsRunning(true);
     setError(null);
 
     try {
-      // Ensure status is not paused when resuming
-      await fetch(`/api/campaigns/${campaignId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "processing" }),
-      });
+      const startRes = await fetch(
+        `/api/campaigns/${campaignId}/process-batch`,
+        { method: "POST" }
+      );
+      const startData = await startRes.json();
+      if (!startRes.ok) {
+        throw new Error(startData.error || "Failed to start campaign processing");
+      }
+      await fetchCampaign();
 
-      let consecutiveErrors = 0;
-      let done = false;
-      while (!done && !stopRequestedRef.current) {
-        const res = await fetch(`/api/campaigns/${campaignId}/process-batch`, {
-          method: "POST",
-        });
-        const rawText = await res.text();
-        let data: {
-          campaign?: Campaign;
-          progress?: Progress;
-          done?: boolean;
-          stage?: string;
-          error?: string;
-        } = {};
-        try {
-          data = JSON.parse(rawText);
-        } catch {
-          if (res.status === 504) {
-            throw new Error(
-              "Vercel timed out this processing batch. Completed batches are saved; select Start Processing to resume."
-            );
-          }
-          // Transient gateway timeout / non-JSON response: retry up to 2 times
-          consecutiveErrors++;
-          if (consecutiveErrors <= 2 && !stopRequestedRef.current) {
-            await new Promise((r) => setTimeout(r, 1000));
-            continue;
-          }
-          throw new Error(rawText.slice(0, 140) || `Server error (${res.status})`);
+      let status = startData.status as string;
+      while (
+        !stopRequestedRef.current &&
+        status !== "completed" &&
+        status !== "paused" &&
+        status !== "failed"
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (stopRequestedRef.current) break;
+
+        const statusRes = await fetch(`/api/campaigns/${campaignId}`);
+        const statusData = await statusRes.json();
+        if (!statusRes.ok) {
+          throw new Error(statusData.error || "Failed to check campaign progress");
         }
-        if (!res.ok) {
-          throw new Error(data.error || "Batch processing failed");
-        }
-        consecutiveErrors = 0;
-        if (data.campaign) setCampaign(data.campaign);
-        if (data.progress) setProgress(data.progress);
-        if (data.done || data.stage === "paused") {
-          done = true;
-          break;
-        }
+        setCampaign(statusData.campaign);
+        setLlmConfig(statusData.llmConfig);
+        setProgress(statusData.progress);
+        status = statusData.campaign.status;
+      }
+
+      if (status === "failed") {
+        const latest = await fetch(`/api/campaigns/${campaignId}`);
+        const latestData = await latest.json();
+        throw new Error(
+          latestData.campaign?.error_message || "Campaign processing failed"
+        );
       }
     } catch (err) {
       setError(
         err instanceof TypeError && err.message === "Failed to fetch"
-          ? "Unable to reach the processing endpoint. Completed batches are saved; try Start Processing to resume."
+          ? "Unable to reach the campaign service. Background processing may still be running; reload to check its status."
           : err instanceof Error
             ? err.message
             : "Processing error"
@@ -252,6 +243,7 @@ function CampaignDetailContent() {
   }, [campaignId, isRunning, fetchCampaign, fetchLeads]);
 
   useEffect(() => {
+    autoStartedRef.current = false;
     let active = true;
     fetch(`/api/campaigns/${campaignId}`)
       .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
@@ -278,15 +270,17 @@ function CampaignDetailContent() {
 
   useEffect(() => {
     if (
-      searchParams.get("autostart") === "1" &&
       campaign &&
-      campaign.status === "pending" &&
+      (campaign.status === "processing" ||
+        (searchParams.get("autostart") === "1" &&
+          campaign.status === "pending")) &&
+      !isRunning &&
       !autoStartedRef.current
     ) {
       autoStartedRef.current = true;
       runBatchLoop();
     }
-  }, [searchParams, campaign, runBatchLoop]);
+  }, [searchParams, campaign, isRunning, runBatchLoop]);
 
   useEffect(() => {
     if (tab === "leads") {
@@ -295,13 +289,19 @@ function CampaignDetailContent() {
   }, [tab, fetchLeads]);
 
   async function handlePause() {
-    stopRequestedRef.current = true;
-    await fetch(`/api/campaigns/${campaignId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "paused" }),
-    });
-    fetchCampaign();
+    try {
+      const res = await fetch(`/api/campaigns/${campaignId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "paused" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to pause processing");
+      stopRequestedRef.current = true;
+      setCampaign(data.campaign);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to pause processing");
+    }
   }
 
   async function handleSavePrompts(rerun: boolean) {
@@ -408,7 +408,9 @@ function CampaignDetailContent() {
                 <Play className="w-4 h-4" />
                 {campaign.status === "paused" || campaign.status === "failed"
                   ? "Resume Processing"
-                  : "Start Processing"}
+                  : campaign.status === "processing"
+                    ? "View Progress"
+                    : "Start Processing"}
               </button>
             )
           )}

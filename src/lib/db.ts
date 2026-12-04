@@ -63,9 +63,14 @@ CREATE TABLE IF NOT EXISTS campaigns (
   dropped_domain_mismatch INT NOT NULL DEFAULT 0,
   final_qualified_count INT NOT NULL DEFAULT 0,
   error_message TEXT,
+  processing_run_id TEXT,
+  workflow_run_id TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS processing_run_id TEXT;
+ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS workflow_run_id TEXT;
 
 CREATE TABLE IF NOT EXISTS leads (
   id SERIAL PRIMARY KEY,

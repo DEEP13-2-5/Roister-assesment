@@ -90,6 +90,8 @@ export async function PATCH(
              dropped_domain_mismatch = 0,
              final_qualified_count = 0,
              error_message = NULL,
+             processing_run_id = NULL,
+             workflow_run_id = NULL,
              updated_at = NOW()
          WHERE id = $1`,
         [campaignId, company_fit_prompt ?? null, title_fit_prompt ?? null]

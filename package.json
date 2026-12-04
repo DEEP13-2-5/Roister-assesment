@@ -15,7 +15,8 @@
     "pdf-parse": "^1.1.1",
     "pg": "^8.23.1",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "workflow": "^5.9.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
